@@ -4,9 +4,8 @@
 # Build context MUST be the repository root (the app has project references across src/), e.g.
 #   docker build -f src/InvoiceManager.AdminWeb/Dockerfile -t ghcr.io/<owner>/invoicemanager-adminweb:<tag> .
 #
-# The 11.0 tags track the latest net11.0 release (RC builds included), which must satisfy the
-# SDK pinned in global.json. The 11.0-preview tags stopped at preview 7 once the RCs shipped.
-# If a restore fails on an SDK mismatch, check what 11.0 points to on mcr.microsoft.com.
+# The 11.0 tags track the latest net11.0 release, which must satisfy the SDK pinned in
+# global.json. If a restore fails on an SDK mismatch, check what 11.0 points to on mcr.microsoft.com.
 ARG DOTNET_VERSION=11.0
 
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build

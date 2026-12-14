@@ -600,7 +600,7 @@ workflow only ships application code to infrastructure that already exists.
 Triggered on: push to `main` and pull requests.
 
 1. Checkout code.
-2. Setup .NET 11 preview SDK, as pinned by `global.json`.
+2. Setup the latest .NET 11 SDK, satisfying the minimum in `global.json`.
 3. Restore, format-check, build, vulnerable-package check.
 4. Run unit tests and non-Docker checks (`Category!=Integration`).
 5. Terraform `fmt`/`validate`/`tflint`.
