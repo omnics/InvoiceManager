@@ -11,7 +11,11 @@
 
   <ItemGroup>
     <PackageReference Include="Azure.Extensions.AspNetCore.Configuration.Secrets" Version="1.5.2" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0-preview.6.*" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
+    <!-- Not used directly: lifts the vulnerable 10.0.2 that OpenIdConnect brings in through
+         Microsoft.IdentityModel.Tokens (GHSA-jhxf-6qff-p2jg). Remove once it resolves to a
+         patched version on its own. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
