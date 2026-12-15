@@ -648,7 +648,7 @@ function Assert-AdminWebCustomDomainDnsRecords {
     )
 
     # The records are created by hand because Microsoft 365 hosts the zone and has no API for
-    # them (see docs/deployment.md), so catch a missing one here rather than mid-apply.
+    # them (see docs/deployment.md), so catch a missing or wrong one here rather than mid-apply.
     $enabled = Select-String -Path $TfVarsPath -Pattern '^\s*adminweb_custom_domain_enabled\s*=\s*(true|false)\s*$' |
         Select-Object -First 1
     if ($null -eq $enabled) {
@@ -665,22 +665,42 @@ function Assert-AdminWebCustomDomainDnsRecords {
         throw "$TfVarsPath does not set adminweb_dns_zone."
     }
 
-    $suffix = if ($Environment -eq "production") { "" } else { "-$Environment" }
-    $hostname = "$ApplicationName$suffix.$($zone.Matches[0].Groups[1].Value)"
+    $resourceNamePrefix = "$ApplicationName$(Get-EnvironmentSuffix -Name $Environment)"
+    $hostname = "$resourceNamePrefix.$($zone.Matches[0].Groups[1].Value)"
+    $remedy = "See 'AdminWeb custom domain' in docs/deployment.md, or set adminweb_custom_domain_enabled = false in $TfVarsPath for this apply."
 
-    $missing = foreach ($record in @(@{ Name = $hostname; Type = "CNAME" }, @{ Name = "asuid.$hostname"; Type = "TXT" })) {
-        $answers = @(Resolve-DnsName -Name $record.Name -Type $record.Type -DnsOnly -ErrorAction SilentlyContinue |
-            Where-Object { $_.Type -eq $record.Type })
-        if ($answers.Count -eq 0) {
-            "$($record.Type) $($record.Name)"
+    # The records' values come from the deployed app, so compare against it: records left over
+    # from a recreated environment still resolve, but to the wrong values.
+    $apps = @(Invoke-JsonCommand -Command @(
+            "az", "resource", "list", "--name", "adminweb",
+            "--resource-type", "Microsoft.App/containerApps", "--output", "json") |
+        Where-Object { $_.resourceGroup -eq "rg-$resourceNamePrefix" })
+    if ($apps.Count -eq 0) {
+        throw "AdminWeb custom domain is enabled but the admin website has not been deployed to rg-$resourceNamePrefix yet, so its DNS records cannot be correct. $remedy"
+    }
+    $app = Invoke-JsonCommand -Command @("az", "containerapp", "show", "--ids", $apps[0].id, "--output", "json")
+
+    $expectedRecords = @(
+        @{ Name = $hostname; Type = "CNAME"; Value = $app.properties.configuration.ingress.fqdn },
+        @{ Name = "asuid.$hostname"; Type = "TXT"; Value = $app.properties.customDomainVerificationId }
+    )
+    $problems = foreach ($record in $expectedRecords) {
+        $values = @(Resolve-DnsName -Name $record.Name -Type $record.Type -DnsOnly -ErrorAction SilentlyContinue |
+            Where-Object { $_.Type -eq $record.Type } |
+            ForEach-Object { if ($record.Type -eq "CNAME") { $_.NameHost.TrimEnd(".") } else { $_.Strings -join "" } })
+        if ($values.Count -eq 0) {
+            "$($record.Type) $($record.Name) does not resolve"
+        }
+        elseif ($values -notcontains $record.Value) {
+            "$($record.Type) $($record.Name) does not match the deployed admin website"
         }
     }
 
-    if (@($missing).Count -gt 0) {
-        throw "AdminWeb custom domain is enabled but these DNS records do not resolve: $($missing -join ', '). Add them in the Microsoft 365 admin center (see 'AdminWeb custom domain' in docs/deployment.md), or set adminweb_custom_domain_enabled = false in $TfVarsPath for this apply."
+    if (@($problems).Count -gt 0) {
+        throw "AdminWeb custom domain is enabled but its DNS records are not ready: $($problems -join '; '). $remedy"
     }
 
-    Write-Host "AdminWeb custom domain: DNS records found for $hostname."
+    Write-Host "AdminWeb custom domain: DNS records are correct for $hostname."
 }
 
 # The five deploy-target Environment variables Terraform now owns

@@ -181,7 +181,8 @@ if an environment is recreated, since that changes its generated hostname.
 Terraform owns everything else in `infra/terraform/custom_domain.tf`: the
 hostname, the free managed certificate (issued by DigiCert, renewed by Azure, and
 taking several minutes to issue), and the certificate binding.
-`Deploy-Infra.ps1` stops before planning if the records do not resolve.
+`Deploy-Infra.ps1` stops before planning if the records are missing or do not
+match the deployed app.
 
 A brand new environment has no values to put in those records until its app
 exists. Apply once with `adminweb_custom_domain_enabled = false`, add the
