@@ -192,10 +192,18 @@ Test first: apply Test and verify sign-in, workflow authorization and FreeAgent
 authorization on the custom hostname before applying Production. Do not delete
 the DNS records while the managed certificate is assigned, or renewal will fail.
 
-The generated hostname stays bound and registered as a fallback. To roll back,
-use it directly, and set `adminweb_custom_domain_enabled = false` so that
-`ADMINWEB_FQDN` points back at it. If the destroy is refused because the certificate
-is still in use, clear the hostname first with `az containerapp hostname delete`.
+The generated hostname stays bound and registered as a fallback, so it can be used
+straight away if the custom hostname fails. To remove the custom hostname:
+
+1. Delete it from the app. Terraform cannot do this first: it would try to delete
+   the certificate while the hostname still uses it, and Azure would refuse.
+
+   ```powershell
+   az containerapp hostname delete --name adminweb --resource-group <resource-group> --hostname <custom-hostname>
+   ```
+
+2. Set `adminweb_custom_domain_enabled = false` and apply. This deletes the
+   certificate and points `ADMINWEB_FQDN` back at the generated hostname.
 
 ### Environment-Specific Configuration
 
