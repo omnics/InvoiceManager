@@ -145,11 +145,56 @@ Terraform also creates the runtime hosting and its access grants:
   mirroring the values Aspire/user-secrets supply locally. `ClientSecret` and the
   MSAL token cache are never set here; they load from Key Vault at runtime.
 
-The admin website OIDC callback (`https://adminweb.<env-domain>/signin-oidc`) is
-derived from the Container Apps environment default domain and appended to the
-Entra app registration's redirect URIs. It is computed from the *environment*
-(not the container app resource) to avoid a dependency cycle with the app
-registration that supplies the app's `ClientId`.
+The admin website OIDC callbacks are appended to the Entra app registration's
+redirect URIs for both the generated hostname
+(`https://adminweb.<env-domain>/signin-oidc`) and the custom hostname. Both are
+computed from variables and the *environment* (not the container app resource)
+to avoid a dependency cycle with the app registration that supplies the app's
+`ClientId`.
+
+### AdminWeb custom domain
+
+AdminWeb is served from environment-specific hostnames, derived from
+`application_name`, the environment suffix and `adminweb_dns_zone`:
+
+| Environment | Hostname |
+| --- | --- |
+| Test | `https://invoicemanager-test.omnics.tech` |
+| Production | `https://invoicemanager.omnics.tech` |
+
+The `omnics.tech` nameservers point at Microsoft so that Microsoft 365 can manage
+the domain's email. Microsoft 365 has no API for the records in a zone it hosts
+(Microsoft Graph can only read them), so Terraform cannot manage them. They are
+created by hand in the Microsoft 365 admin center, under Settings > Domains >
+`omnics.tech` > DNS records. Enter only the part before `.omnics.tech` as the
+name:
+
+| Type | Name | Value |
+| --- | --- | --- |
+| CNAME | `invoicemanager-test` / `invoicemanager` | Terraform output `adminweb_default_fqdn` |
+| TXT | `asuid.invoicemanager-test` / `asuid.invoicemanager` | Terraform output `adminweb_custom_domain_verification_id` |
+
+The CNAME must point directly at the generated hostname, because an intermediate
+CNAME blocks certificate issuance and renewal. These records only need changing
+if an environment is recreated, since that changes its generated hostname.
+
+Terraform owns everything else in `infra/terraform/custom_domain.tf`: the
+hostname, the free managed certificate (issued by DigiCert, renewed by Azure, and
+taking several minutes to issue), and the certificate binding.
+`Deploy-Infra.ps1` stops before planning if the records do not resolve.
+
+A brand new environment has no values to put in those records until its app
+exists. Apply once with `adminweb_custom_domain_enabled = false`, add the
+records, then apply again with it `true`.
+
+Test first: apply Test and verify sign-in, workflow authorization and FreeAgent
+authorization on the custom hostname before applying Production. Do not delete
+the DNS records while the managed certificate is assigned, or renewal will fail.
+
+The generated hostname stays bound and registered as a fallback. To roll back,
+use it directly, and set `adminweb_custom_domain_enabled = false` so that
+`ADMINWEB_FQDN` points back at it. If the destroy is refused because the certificate
+is still in use, clear the hostname first with `az containerapp hostname delete`.
 
 ### Environment-Specific Configuration
 
@@ -406,11 +451,12 @@ admin has consented to — the scope must also be added here, and the admin
 must sign in again afterward, before a new scope takes effect.
 
 The admin website runs both locally (from `src/InvoiceManager.AdminWeb`) and
-deployed to Azure Container Apps. Terraform registers two callback URIs on each
-app registration: the local `https://localhost:5001/signin-oidc` (from
-`redirect_uris` in the `.tfvars`) and the deployed
+deployed to Azure Container Apps. Terraform registers callback URIs on each
+app registration for the local `https://localhost:5001/signin-oidc` (from
+`redirect_uris` in the `.tfvars`), the generated
 `https://adminweb.<env-domain>/signin-oidc` (derived automatically from the
-Container Apps environment). Behind the Container Apps ingress the app honors
+Container Apps environment) and the custom hostname. Each also gets a
+`/workflow-signin-oidc` equivalent. Behind the Container Apps ingress the app honors
 `X-Forwarded-Proto` (forwarded-headers middleware) so the callback is built as
 `https://`. Both administrator and workflow authorization use the authorization
 code flow with PKCE and return the code in the callback query string. Query mode
@@ -492,11 +538,15 @@ Two separate FreeAgent OAuth apps exist, registered manually at
 `Deploy-Infra.ps1`'s FreeAgent client-credential provisioning above):
 
 - **`Omnics InvoiceManager Sandbox`** — used by the test environment and by
-  opt-in sandbox integration tests. Redirect URI:
-  `https://<test-adminweb-fqdn>/freeagent-authorization/callback`, plus
+  opt-in sandbox integration tests. Redirect URIs:
+  `https://invoicemanager-test.omnics.tech/freeagent-authorization/callback`,
+  `https://<test-generated-adminweb-fqdn>/freeagent-authorization/callback`
+  (the fallback), and
   `https://localhost:5001/freeagent-authorization/callback` for local dev.
-- **`Omnics InvoiceManager`** — used by production. Redirect URI:
-  `https://<production-adminweb-fqdn>/freeagent-authorization/callback`.
+- **`Omnics InvoiceManager`** — used by production. Redirect URIs:
+  `https://invoicemanager.omnics.tech/freeagent-authorization/callback` and
+  `https://<production-generated-adminweb-fqdn>/freeagent-authorization/callback`
+  (the fallback).
 
 Each app's client ID/secret are provisioned into that environment's Key Vault
 by `Deploy-Infra.ps1` (`FreeAgentAuthorization--ClientId`/`--ClientSecret`);

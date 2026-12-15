@@ -640,6 +640,49 @@ function Remove-InjectedFunctionStorageConnectionString {
     Write-Host "Removed injected storage connection string(s); the host will restart onto identity-based storage."
 }
 
+function Assert-AdminWebCustomDomainDnsRecords {
+    param(
+        [string] $TfVarsPath,
+        [string] $Environment,
+        [string] $ApplicationName
+    )
+
+    # The records are created by hand because Microsoft 365 hosts the zone and has no API for
+    # them (see docs/deployment.md), so catch a missing one here rather than mid-apply.
+    $enabled = Select-String -Path $TfVarsPath -Pattern '^\s*adminweb_custom_domain_enabled\s*=\s*(true|false)\s*$' |
+        Select-Object -First 1
+    if ($null -eq $enabled) {
+        throw "$TfVarsPath does not set adminweb_custom_domain_enabled to true or false."
+    }
+    if ($enabled.Matches[0].Groups[1].Value -ne "true") {
+        Write-Host "AdminWeb custom domain: disabled."
+        return
+    }
+
+    $zone = Select-String -Path $TfVarsPath -Pattern '^\s*adminweb_dns_zone\s*=\s*"([^"]+)"\s*$' |
+        Select-Object -First 1
+    if ($null -eq $zone) {
+        throw "$TfVarsPath does not set adminweb_dns_zone."
+    }
+
+    $suffix = if ($Environment -eq "production") { "" } else { "-$Environment" }
+    $hostname = "$ApplicationName$suffix.$($zone.Matches[0].Groups[1].Value)"
+
+    $missing = foreach ($record in @(@{ Name = $hostname; Type = "CNAME" }, @{ Name = "asuid.$hostname"; Type = "TXT" })) {
+        $answers = @(Resolve-DnsName -Name $record.Name -Type $record.Type -DnsOnly -ErrorAction SilentlyContinue |
+            Where-Object { $_.Type -eq $record.Type })
+        if ($answers.Count -eq 0) {
+            "$($record.Type) $($record.Name)"
+        }
+    }
+
+    if (@($missing).Count -gt 0) {
+        throw "AdminWeb custom domain is enabled but these DNS records do not resolve: $($missing -join ', '). Add them in the Microsoft 365 admin center (see 'AdminWeb custom domain' in docs/deployment.md), or set adminweb_custom_domain_enabled = false in $TfVarsPath for this apply."
+    }
+
+    Write-Host "AdminWeb custom domain: DNS records found for $hostname."
+}
+
 # The five deploy-target Environment variables Terraform now owns
 # (github_actions_environment_variable in github.tf).
 $script:DeployTargetVariableNames = @(
@@ -890,6 +933,9 @@ try {
     }
 
     $tfVarsFile = "$Environment.tfvars"
+
+    Assert-AdminWebCustomDomainDnsRecords -TfVarsPath (Join-Path $terraformRoot $tfVarsFile) `
+        -Environment $Environment -ApplicationName $ApplicationName
 
     if ($null -ne $EnableGenerationTimer) {
         $timerEnabled = [bool]$EnableGenerationTimer

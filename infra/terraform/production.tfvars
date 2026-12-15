@@ -9,3 +9,6 @@ redirect_uris = [
 functions_generation_timer_enabled = true
 
 monthly_budget_amount = 10
+
+adminweb_dns_zone              = "omnics.tech"
+adminweb_custom_domain_enabled = true
