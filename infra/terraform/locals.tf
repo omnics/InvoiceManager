@@ -48,10 +48,19 @@ locals {
   container_app_workload_profile_name = "Consumption"
   # Precomputed from the environment default domain (not the app resource) to avoid a
   # dependency cycle with the app registration that consumes it as a redirect URI.
-  adminweb_fqdn                  = "${local.adminweb_container_app_name}.${azurerm_container_app_environment.main.default_domain}"
-  adminweb_signin_redirect_uri   = "https://${local.adminweb_fqdn}/signin-oidc"
-  adminweb_workflow_redirect_uri = "https://${local.adminweb_fqdn}/workflow-signin-oidc"
-  workflow_redirect_uris         = [for uri in var.redirect_uris : replace(uri, "/signin-oidc", "/workflow-signin-oidc")]
+  adminweb_default_fqdn = "${local.adminweb_container_app_name}.${azurerm_container_app_environment.main.default_domain}"
+  # Follows the resource name suffix rules: invoicemanager-test.<zone>, invoicemanager.<zone>.
+  adminweb_custom_fqdn              = "${local.resource_name_prefix}.${var.adminweb_dns_zone}"
+  adminweb_managed_certificate_name = "${local.adminweb_container_app_name}-custom-domain"
+  # The canonical hostname, published through outputs and the ADMINWEB_FQDN GitHub variable.
+  adminweb_fqdn                = var.adminweb_custom_domain_enabled ? local.adminweb_custom_fqdn : local.adminweb_default_fqdn
+  adminweb_signin_redirect_uri = "https://${local.adminweb_fqdn}/signin-oidc"
+  # Both hostnames stay registered so the generated one remains usable as a fallback.
+  adminweb_redirect_uris = flatten([
+    for fqdn in [local.adminweb_default_fqdn, local.adminweb_custom_fqdn] :
+    ["https://${fqdn}/signin-oidc", "https://${fqdn}/workflow-signin-oidc"]
+  ])
+  workflow_redirect_uris = [for uri in var.redirect_uris : replace(uri, "/signin-oidc", "/workflow-signin-oidc")]
 
   # Built-in Cosmos DB SQL data-plane role definition ids (fixed GUIDs on every account).
   cosmos_data_contributor_role_id = "00000000-0000-0000-0000-000000000002"

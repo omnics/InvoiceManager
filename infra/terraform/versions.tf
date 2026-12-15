@@ -10,6 +10,11 @@ terraform {
       version = "~> 4.20"
     }
 
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.13"
+    }
+
     azuread = {
       source  = "hashicorp/azuread"
       version = "~> 3.0"

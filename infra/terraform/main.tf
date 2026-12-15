@@ -22,15 +22,15 @@ resource "azuread_application" "invoice_manager" {
   group_membership_claims = ["SecurityGroup"]
 
   web {
-    # Append the deployed admin website callback to any caller-supplied URIs (e.g. the
-    # local https://localhost:5001/signin-oidc). The URL is derived from the Container Apps
-    # environment default domain plus the fixed app name, NOT from the container app
-    # resource itself: the container app depends on this app registration (for ClientId),
+    # Append the deployed admin website callbacks to any caller-supplied URIs (e.g. the
+    # local https://localhost:5001/signin-oidc). The URLs are derived from variables and the
+    # Container Apps environment default domain plus the fixed app name, NOT from the container
+    # app resource itself: the container app depends on this app registration (for ClientId),
     # so referencing it here would create a cycle. The environment has no such dependency.
     redirect_uris = concat(
       var.redirect_uris,
       local.workflow_redirect_uris,
-      [local.adminweb_signin_redirect_uri, local.adminweb_workflow_redirect_uri]
+      local.adminweb_redirect_uris
     )
   }
 

@@ -64,12 +64,23 @@ output "adminweb_container_app_name" {
 }
 
 output "adminweb_fqdn" {
-  description = "Admin website public hostname."
+  description = "Admin website canonical public hostname (the custom hostname when enabled)."
   value       = local.adminweb_fqdn
 }
 
+output "adminweb_default_fqdn" {
+  description = "Generated Container Apps hostname: the custom domain's CNAME target, and a fallback for troubleshooting and rollback."
+  value       = local.adminweb_default_fqdn
+}
+
+output "adminweb_custom_domain_verification_id" {
+  description = "Value of the admin website's asuid TXT record."
+  value       = azurerm_container_app.adminweb.custom_domain_verification_id
+  sensitive   = true
+}
+
 output "adminweb_signin_redirect_uri" {
-  description = "Deployed admin website OIDC callback registered on the Entra app."
+  description = "Admin website OIDC callback on the canonical hostname, registered on the Entra app."
   value       = local.adminweb_signin_redirect_uri
 }
 

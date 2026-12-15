@@ -32,9 +32,19 @@ variable "location" {
 }
 
 variable "redirect_uris" {
-  description = "Additional allowed web redirect URIs (e.g. https://localhost:5001/signin-oidc for local admin auth). The deployed Container Apps callback is appended automatically."
+  description = "Additional allowed web redirect URIs (e.g. https://localhost:5001/signin-oidc for local admin auth). The deployed Container Apps and custom-domain callbacks are appended automatically."
   type        = list(string)
   default     = []
+}
+
+variable "adminweb_dns_zone" {
+  description = "DNS zone that holds the admin website's custom hostname, which is derived from application_name and the environment suffix within it."
+  type        = string
+}
+
+variable "adminweb_custom_domain_enabled" {
+  description = "Whether to bind the admin website's custom hostname and issue its managed certificate. The CNAME and asuid TXT records must already exist, so a brand new environment applies once with this false, adds the records, then applies again with it true."
+  type        = bool
 }
 
 variable "adminweb_image" {

@@ -103,6 +103,9 @@ resource "github_actions_environment_variable" "adminweb_fqdn" {
   environment   = github_repository_environment.deploy[0].environment
   variable_name = "ADMINWEB_FQDN"
   value         = local.adminweb_fqdn
+
+  # Deploy's health check calls this hostname, so switch only once its certificate is bound.
+  depends_on = [azapi_update_resource.adminweb_custom_domain_binding]
 }
 
 resource "github_actions_environment_variable" "azure_resource_group" {

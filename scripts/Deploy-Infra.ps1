@@ -640,6 +640,69 @@ function Remove-InjectedFunctionStorageConnectionString {
     Write-Host "Removed injected storage connection string(s); the host will restart onto identity-based storage."
 }
 
+function Assert-AdminWebCustomDomainDnsRecords {
+    param(
+        [string] $TfVarsPath,
+        [string] $Environment,
+        [string] $ApplicationName
+    )
+
+    # The records are created by hand because Microsoft 365 hosts the zone and has no API for
+    # them (see docs/deployment.md), so catch a missing or wrong one here rather than mid-apply.
+    $enabled = Select-String -Path $TfVarsPath -Pattern '^\s*adminweb_custom_domain_enabled\s*=\s*(true|false)\s*$' |
+        Select-Object -First 1
+    if ($null -eq $enabled) {
+        throw "$TfVarsPath does not set adminweb_custom_domain_enabled to true or false."
+    }
+    if ($enabled.Matches[0].Groups[1].Value -ne "true") {
+        Write-Host "AdminWeb custom domain: disabled."
+        return
+    }
+
+    $zone = Select-String -Path $TfVarsPath -Pattern '^\s*adminweb_dns_zone\s*=\s*"([^"]+)"\s*$' |
+        Select-Object -First 1
+    if ($null -eq $zone) {
+        throw "$TfVarsPath does not set adminweb_dns_zone."
+    }
+
+    $resourceNamePrefix = "$ApplicationName$(Get-EnvironmentSuffix -Name $Environment)"
+    $hostname = "$resourceNamePrefix.$($zone.Matches[0].Groups[1].Value)"
+    $remedy = "See 'AdminWeb custom domain' in docs/deployment.md, or set adminweb_custom_domain_enabled = false in $TfVarsPath for this apply."
+
+    # The records' values come from the deployed app, so compare against it: records left over
+    # from a recreated environment still resolve, but to the wrong values.
+    $apps = @(Invoke-JsonCommand -Command @(
+            "az", "resource", "list", "--name", "adminweb",
+            "--resource-type", "Microsoft.App/containerApps", "--output", "json") |
+        Where-Object { $_.resourceGroup -eq "rg-$resourceNamePrefix" })
+    if ($apps.Count -eq 0) {
+        throw "AdminWeb custom domain is enabled but the admin website has not been deployed to rg-$resourceNamePrefix yet, so its DNS records cannot be correct. $remedy"
+    }
+    $app = Invoke-JsonCommand -Command @("az", "containerapp", "show", "--ids", $apps[0].id, "--output", "json")
+
+    $expectedRecords = @(
+        @{ Name = $hostname; Type = "CNAME"; Value = $app.properties.configuration.ingress.fqdn },
+        @{ Name = "asuid.$hostname"; Type = "TXT"; Value = $app.properties.customDomainVerificationId }
+    )
+    $problems = foreach ($record in $expectedRecords) {
+        $values = @(Resolve-DnsName -Name $record.Name -Type $record.Type -DnsOnly -ErrorAction SilentlyContinue |
+            Where-Object { $_.Type -eq $record.Type } |
+            ForEach-Object { if ($record.Type -eq "CNAME") { $_.NameHost.TrimEnd(".") } else { $_.Strings -join "" } })
+        if ($values.Count -eq 0) {
+            "$($record.Type) $($record.Name) does not resolve"
+        }
+        elseif ($values -notcontains $record.Value) {
+            "$($record.Type) $($record.Name) does not match the deployed admin website"
+        }
+    }
+
+    if (@($problems).Count -gt 0) {
+        throw "AdminWeb custom domain is enabled but its DNS records are not ready: $($problems -join '; '). $remedy"
+    }
+
+    Write-Host "AdminWeb custom domain: DNS records are correct for $hostname."
+}
+
 # The five deploy-target Environment variables Terraform now owns
 # (github_actions_environment_variable in github.tf).
 $script:DeployTargetVariableNames = @(
@@ -890,6 +953,9 @@ try {
     }
 
     $tfVarsFile = "$Environment.tfvars"
+
+    Assert-AdminWebCustomDomainDnsRecords -TfVarsPath (Join-Path $terraformRoot $tfVarsFile) `
+        -Environment $Environment -ApplicationName $ApplicationName
 
     if ($null -ne $EnableGenerationTimer) {
         $timerEnabled = [bool]$EnableGenerationTimer
