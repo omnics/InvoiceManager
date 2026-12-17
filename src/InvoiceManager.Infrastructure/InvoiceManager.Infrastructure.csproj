@@ -1,9 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Multi-targeted so the Functions app can publish net10.0 to Flex Consumption; see
-         InvoiceManager.Core.csproj for the rationale. -->
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>preview</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -27,9 +25,9 @@
     <PackageReference Include="Microsoft.Azure.Cosmos" Version="3.65.0" />
     <!-- Standard resilience handler (Polly-based) for the Graph HttpClient: transient-fault
          and 429/503 throttling retry honouring Retry-After, with a bounded total timeout. -->
-    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
-    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.93.0" />
     <!-- Required at runtime by the Cosmos SDK core; not pulled in transitively (see note above). -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />

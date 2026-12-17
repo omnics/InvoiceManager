@@ -54,9 +54,9 @@ variable "adminweb_image" {
 }
 
 variable "functions_runtime_version" {
-  description = "dotnet-isolated stack version for the Flex Consumption Functions app. Flex supports 8.0/9.0/10.0 (not net11.0 yet), so the app is published as net10.0 from its multi-targeted project."
+  description = "dotnet-isolated stack version for the Flex Consumption Functions app. Must match the Functions project's target framework (net11.0)."
   type        = string
-  default     = "10.0"
+  default     = "11.0"
 }
 
 variable "functions_generation_timer_enabled" {

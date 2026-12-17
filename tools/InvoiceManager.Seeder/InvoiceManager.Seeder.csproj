@@ -14,8 +14,8 @@
     <PackageReference Include="Microsoft.Azure.Cosmos" Version="3.65.0" />
     <!-- Keep the configuration packages aligned with Infrastructure's dependency graph,
          avoiding an NU1605 downgrade. -->
-    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>

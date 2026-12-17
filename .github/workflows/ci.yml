@@ -34,6 +34,12 @@ jobs:
       - name: Restore
         run: dotnet restore "${{ github.workspace }}/InvoiceManager.slnx"
 
+      # Azure.Functions.Sdk restores its generated extensions project from an AfterTargets="Restore"
+      # hook that a solution-level restore does not trigger, so restore the Functions project on
+      # its own too; otherwise the build falls back to restoring it mid-build (warning AZFW0108).
+      - name: Restore Functions extensions
+        run: dotnet restore "${{ github.workspace }}/src/InvoiceManager.Functions/InvoiceManager.Functions.csproj"
+
       - name: Check formatting
         run: dotnet format "${{ github.workspace }}/InvoiceManager.slnx" --verify-no-changes --no-restore
 
