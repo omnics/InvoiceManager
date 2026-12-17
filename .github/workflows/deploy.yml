@@ -65,9 +65,7 @@ jobs:
           dotnet-version: '11.0.x'
 
       - name: Publish Functions app
-        # PublishForAzure flips the single-target Functions project to net10.0 (the framework
-        # Flex Consumption supports; it has no net11.0 stack).
-        run: dotnet publish src/InvoiceManager.Functions/InvoiceManager.Functions.csproj --configuration Release -p:PublishForAzure=true --output ./functions_publish
+        run: dotnet publish src/InvoiceManager.Functions/InvoiceManager.Functions.csproj --configuration Release --output ./functions_publish
 
       - name: Upload Functions package
         uses: actions/upload-artifact@v7
